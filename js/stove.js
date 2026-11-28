@@ -43,6 +43,43 @@ const pick = (v, ...keys) => {
   return null;
 };
 
+// Ventilateurs connus (clés alternatives selon les modèles), puis détection générique.
+const KNOWN_FANS = [
+  { keys: ['vent_front_set', 'vent_front2_set'], label: 'Ventilation avant' },
+  { keys: ['vent_rear_set', 'vent_rear2_set'], label: 'Ventilation arrière' },
+];
+const FAN_KEY = /(^|_)(vent|fan|fans|ventil\w*)(_|\d|$)/;
+const NOT_FAN = /^chrono_|fume|smoke|exhaust|flue|gas|_get$/;
+const FAN_LABELS = { OFF: 'Arrêt', ON: 'Marche', AUTO: 'Auto', AUTOMATIC: 'Auto', MIN: 'Min', MAX: 'Max' };
+
+const fanLimits = (values, backend, key) => {
+  if (values[key] === undefined || values[key] === null) return null;
+  const lim = backend.limits(key);
+  return lim && Number.isFinite(lim.min) && Number.isFinite(lim.max) && lim.max > lim.min && lim.max - lim.min <= 10 ? lim : null;
+};
+
+/** Liste les ventilateurs réglables : [{ key, label, value, min, max, labels }]. */
+export function fans(values, backend) {
+  const out = [];
+  const seen = new Set();
+  const add = (key, label, lim) => {
+    const labels = {};
+    for (const [v, d] of Object.entries(lim.labels || {})) if (d !== 'ON' || lim.max > 1) labels[v] = FAN_LABELS[d.toUpperCase()] || d;
+    out.push({ key, label, value: values[key], min: lim.min, max: lim.max, labels });
+  };
+  for (const f of KNOWN_FANS) {
+    f.keys.forEach((k) => seen.add(k));
+    const key = f.keys.find((k) => fanLimits(values, backend, k));
+    if (key) add(key, f.label, fanLimits(values, backend, key));
+  }
+  const others = Object.keys(values).filter((k) => k.endsWith('_set') && !seen.has(k) && FAN_KEY.test(k) && !NOT_FAN.test(k)).sort();
+  for (const key of others) {
+    const lim = fanLimits(values, backend, key);
+    if (lim) add(key, others.length === 1 && !out.length ? 'Ventilation' : `Ventilateur ${out.length + 1}`, lim);
+  }
+  return out;
+}
+
 /** Transforme les registres bruts en un état simple pour l'interface. */
 export function toState(values, backend) {
   const code = pick(values, 'status_get');
@@ -62,6 +99,7 @@ export function toState(values, backend) {
     level: pick(values, 'power_set'),
     realPower: pick(values, 'real_power_get'),
     levelLimits: backend.limits('power_set'),
+    fans: fans(values, backend),
     updatedAt: Date.now(),
   };
 }

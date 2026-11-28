@@ -236,6 +236,20 @@ $('levels').addEventListener('click', (e) => {
   command((b) => b.write('power_set', value), `Puissance ${value}`);
 });
 
+$('fans').addEventListener('click', (e) => {
+  const btn = e.target.closest('.level');
+  if (!btn || !state) return;
+  const key = btn.closest('[data-key]').dataset.key;
+  const fan = state.fans.find((f) => f.key === key);
+  const value = Number(btn.dataset.value);
+  if (!fan || value === fan.value) return;
+  fan.value = value;
+  btn.classList.add('sending');
+  command((b) => b.write(key, value), `${fan.label} : ${fanText(fan, value)}`);
+});
+
+const fanText = (fan, v) => fan.labels[v] || String(v);
+
 // --- Molette tactile ----------------------------------------------------
 const SWEEP = 270;
 const START = 135; // degrés, sens horaire depuis l'axe x
@@ -277,6 +291,31 @@ function pointOn(f) {
 
 // --- Affichage ----------------------------------------------------------
 const fmt = (v, digits = 0) => (v === null || v === undefined ? '--' : Number(v).toLocaleString('fr-FR', { maximumFractionDigits: digits, minimumFractionDigits: digits }));
+
+/** Boutons de niveau (puissance, ventilateurs) de lim.min à lim.max. */
+function renderLevels(el, lim, current, text, name) {
+  const count = lim.max - lim.min + 1;
+  if (el.childElementCount !== count) {
+    el.innerHTML = '';
+    for (let v = lim.min; v <= lim.max; v++) {
+      const b = document.createElement('button');
+      b.className = 'level';
+      b.type = 'button';
+      b.role = 'radio';
+      b.dataset.value = v;
+      b.style.setProperty('--h', `${((v - lim.min + 1) / count) * 100}%`);
+      const span = document.createElement('span');
+      span.textContent = text(v);
+      b.append(span);
+      b.setAttribute('aria-label', `${name} ${text(v)}`);
+      el.append(b);
+    }
+  }
+  for (const b of el.children) {
+    b.setAttribute('aria-checked', String(Number(b.dataset.value) === current));
+    if (!busy) b.classList.remove('sending');
+  }
+}
 
 function render() {
   const s = state;
@@ -335,28 +374,31 @@ function render() {
   // Puissance
   const lim = s.levelLimits;
   const levels = $('levels');
-  if (lim) {
-    const count = lim.max - lim.min + 1;
-    if (levels.childElementCount !== count) {
-      levels.innerHTML = '';
-      for (let v = lim.min; v <= lim.max; v++) {
-        const b = document.createElement('button');
-        b.className = 'level';
-        b.type = 'button';
-        b.role = 'radio';
-        b.dataset.value = v;
-        b.style.setProperty('--h', `${((v - lim.min + 1) / count) * 100}%`);
-        b.innerHTML = `<span>${v}</span>`;
-        b.setAttribute('aria-label', `Puissance ${v}`);
-        levels.append(b);
-      }
-    }
-    for (const b of levels.children) {
-      b.setAttribute('aria-checked', String(Number(b.dataset.value) === s.level));
-      if (!busy) b.classList.remove('sending');
+  if (lim) renderLevels(levels, lim, s.level, (v) => String(v), 'Puissance');
+  levels.closest('.card').hidden = !lim;
+  // Ventilation
+  const fansEl = $('fans');
+  const sig = s.fans.map((f) => `${f.key}:${f.min}-${f.max}`).join('|');
+  if (fansEl.dataset.sig !== sig) {
+    fansEl.dataset.sig = sig;
+    fansEl.innerHTML = '';
+    for (const f of s.fans) {
+      const row = document.createElement('div');
+      row.className = 'fan';
+      row.dataset.key = f.key;
+      row.innerHTML = `<div class="fan-head"><span></span><span class="muted"></span></div><div class="levels" role="radiogroup"></div>`;
+      row.querySelector('.fan-head span').textContent = f.label;
+      row.querySelector('.levels').setAttribute('aria-label', f.label);
+      fansEl.append(row);
     }
   }
-  levels.closest('.card').hidden = !lim;
+  s.fans.forEach((f, i) => {
+    const row = fansEl.children[i];
+    row.querySelector('.fan-head .muted').textContent = f.value === null ? '' : fanText(f, f.value);
+    renderLevels(row.querySelector('.levels'), f, f.value, (v) => fanText(f, v), f.label);
+  });
+  $('fans-card').hidden = !s.fans.length;
+
   $('real-power').textContent = s.realPower ? `Puissance réelle ${s.realPower}` : '';
 
   // Tuiles
