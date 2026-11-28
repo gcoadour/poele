@@ -1,6 +1,10 @@
 import { AguaClient } from './agua.js';
 import { DemoBackend } from './demo.js';
 import { toState } from './stove.js';
+import {
+  DAYS, OFF, fmtSlot, readSchedule, isOn, isUsed, setProgramOn, programError,
+  scheduleWrites, describeNext, clockDrift, clockWrites, weekday,
+} from './schedule.js';
 
 const $ = (id) => document.getElementById(id);
 const KEY = 'poele.session';
@@ -34,6 +38,9 @@ let busy = 0; // nombre de commandes en cours
 let pendingTarget = null;
 let targetTimer = null;
 let queue = Promise.resolve();
+let sched = null; // programmation lue sur le poêle
+let draft = null; // programmation en cours de modification (non enregistrée)
+let saving = false;
 
 function makeClient(session, persist) {
   return new AguaClient({
@@ -67,6 +74,7 @@ function start(b, m) {
   backend = b;
   mode = m;
   state = null;
+  sched = draft = null;
   $('login').hidden = true;
   $('app').hidden = false;
   $('demo-badge').hidden = m !== 'demo';
@@ -133,6 +141,9 @@ async function refresh({ manual = false } = {}) {
     const values = await b.readAll();
     if (b !== backend) return;
     state = toState(values, b);
+    sched = readSchedule(values, b);
+    if (draft && !sched) draft = null;
+    if (draft) draft.enabled = sched.enabled; // l'interrupteur s'applique tout de suite, hors brouillon
     render();
   } catch (err) {
     handleError(err, manual);
@@ -170,11 +181,13 @@ function command(fn, label) {
       if (label) toast(label);
       // relecture pour refléter le nouvel état
       if (!busy) await refresh();
+      return true;
     })
     .catch((err) => {
       busy--;
       handleError(err);
       render();
+      return false;
     });
 }
 
@@ -274,6 +287,7 @@ function render() {
     $('status-dot').className = 'dot';
     $('power').disabled = true;
     $('minus').disabled = $('plus').disabled = true;
+    renderSchedule();
     return;
   }
 
@@ -350,6 +364,307 @@ function render() {
   $('water-tile').hidden = s.water === null;
   $('water').textContent = fmt(s.water, 1);
   $('updated').textContent = new Date(s.updatedAt).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+
+  renderSchedule();
+}
+
+// --- Onglets ------------------------------------------------------------
+const VIEW_HASH = '#programmation';
+function showView(name, updateUrl = true) {
+  const prog = name === 'prog';
+  $('view-home').hidden = prog;
+  $('view-prog').hidden = !prog;
+  $('tab-home').setAttribute('aria-selected', String(!prog));
+  $('tab-prog').setAttribute('aria-selected', String(prog));
+  $('tab-home').tabIndex = prog ? -1 : 0;
+  $('tab-prog').tabIndex = prog ? 0 : -1;
+  document.body.classList.toggle('on-prog', prog);
+  if (updateUrl && (location.hash === VIEW_HASH) !== prog) {
+    history.replaceState(null, '', prog ? VIEW_HASH : location.pathname + location.search);
+  }
+  window.scrollTo({ top: 0 });
+}
+
+document.querySelector('.tabbar').addEventListener('click', (e) => {
+  const tab = e.target.closest('.tab');
+  if (tab) showView(tab.dataset.view);
+});
+document.querySelector('.tabbar').addEventListener('keydown', (e) => {
+  if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+  const next = $('tab-home').getAttribute('aria-selected') === 'true' ? 'prog' : 'home';
+  showView(next);
+  $(next === 'prog' ? 'tab-prog' : 'tab-home').focus();
+});
+window.addEventListener('hashchange', () => showView(location.hash === VIEW_HASH ? 'prog' : 'home', false));
+$('prog-summary').addEventListener('click', () => showView('prog'));
+showView(location.hash === VIEW_HASH ? 'prog' : 'home', false);
+
+// --- Programmation ------------------------------------------------------
+const view = () => draft ?? sched;
+const pendingWrites = () => (draft && sched ? scheduleWrites(sched, draft) : {});
+const changedIds = () => new Set(Object.keys(pendingWrites()).map((k) => /^chrono_p(\d+)_/.exec(k)?.[1]).filter(Boolean));
+const color = (id) => `c${((id - 1) % 4) + 1}`;
+const clamp = (v, { min, max }) => Math.min(max, Math.max(min, v));
+const PRESETS = {
+  week: [1, 1, 1, 1, 1, 0, 0],
+  weekend: [0, 0, 0, 0, 0, 1, 1],
+  all: [1, 1, 1, 1, 1, 1, 1],
+};
+
+function edit(fn) {
+  if (!sched) return;
+  draft = fn(structuredClone(draft ?? sched));
+  if (!Object.keys(pendingWrites()).length) draft = null;
+  renderSchedule();
+}
+function editProgram(id, fn) {
+  edit((d) => {
+    d.programs = d.programs.map((p) => (p.id === id ? fn(p) : p));
+    return d;
+  });
+}
+
+$('programs').addEventListener('click', (e) => {
+  const btn = e.target.closest('button[data-act]');
+  if (!btn || !view()) return;
+  const id = Number(btn.closest('.prog').dataset.id);
+  const { act } = btn.dataset;
+  const v = view();
+  if (act === 'toggle') editProgram(id, (p) => setProgramOn(p, !isOn(p)));
+  if (act === 'day') editProgram(id, (p) => { p.days[Number(btn.dataset.day)] = !p.days[Number(btn.dataset.day)]; return p; });
+  if (act === 'preset') editProgram(id, (p) => ({ ...p, days: PRESETS[btn.dataset.preset].map(Boolean) }));
+  if (act === 'temp') editProgram(id, (p) => ({ ...p, temp: clamp(p.temp + Number(btn.dataset.d), v.tempLimits) }));
+  if (act === 'power') editProgram(id, (p) => ({ ...p, power: clamp(p.power + Number(btn.dataset.d), v.powerLimits) }));
+});
+
+$('programs').addEventListener('change', (e) => {
+  const sel = e.target.closest('select[data-act]');
+  if (!sel) return;
+  const id = Number(sel.closest('.prog').dataset.id);
+  editProgram(id, (p) => ({ ...p, [sel.dataset.act]: Number(sel.value) }));
+});
+
+$('prog-enabled').addEventListener('click', async () => {
+  if (!sched?.enabledKey || busy) return;
+  const on = !sched.enabled;
+  sched.enabled = on;
+  if (draft) draft.enabled = on;
+  render();
+  const ok = await command((b) => b.writeMany({ [sched.enabledKey]: Number(on) }), on ? 'Programmation activée' : 'Programmation désactivée');
+  if (!ok) refresh();
+});
+
+$('save-cancel').addEventListener('click', () => {
+  draft = null;
+  renderSchedule();
+});
+
+$('save-ok').addEventListener('click', async () => {
+  const d = draft;
+  if (!d || saving) return;
+  const bad = d.programs.find((p) => programError(p));
+  if (bad) return toast(`Plage ${bad.id} : ${programError(bad)}`, true);
+  const items = scheduleWrites(sched, d);
+  saving = true;
+  renderSchedule();
+  const ok = await command((b) => b.writeMany(items), 'Programmation enregistrée');
+  saving = false;
+  if (ok && draft === d) {
+    sched.programs = d.programs;
+    draft = null;
+  }
+  renderSchedule();
+});
+
+$('clock-sync').addEventListener('click', () => {
+  if (!backend || busy) return;
+  const items = clockWrites(new Date(), (k) => backend.has?.(k) ?? true);
+  if (!Object.keys(items).length) return;
+  command((b) => b.writeMany(items, { checkLimits: false }), "Horloge du poêle mise à l'heure");
+});
+
+function daysText(days) {
+  const bits = days.map(Number).join('');
+  if (bits === '1111111') return 'tous les jours';
+  if (bits === '1111100') return 'du lundi au vendredi';
+  if (bits === '0000011') return 'le week-end';
+  if (bits === '0000000') return 'aucun jour';
+  return DAYS.filter((_, i) => days[i]).map((d) => d.label.slice(0, 3).toLowerCase()).join(', ');
+}
+
+const SLOT_OPTIONS = Array.from({ length: OFF }, (_, i) => `<option value="${i}">${fmtSlot(i)}</option>`).join('');
+const MINUS = '<svg viewBox="0 0 24 24"><path d="M5 12h14"/></svg>';
+const PLUS = '<svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>';
+
+function programCard(p) {
+  const el = document.createElement('section');
+  el.className = `card prog ${color(p.id)}`;
+  el.dataset.id = p.id;
+  const stepper = (act, label) => `
+    <div class="mini" data-r="${act}-box">
+      <span class="mini-label">${label}</span>
+      <div class="mini-ctrl">
+        <button type="button" class="mini-btn" data-act="${act}" data-d="-1" aria-label="${label} de la plage ${p.id} : moins">${MINUS}</button>
+        <output data-r="${act}"></output>
+        <button type="button" class="mini-btn" data-act="${act}" data-d="1" aria-label="${label} de la plage ${p.id} : plus">${PLUS}</button>
+      </div>
+    </div>`;
+  el.innerHTML = `
+    <div class="prog-head">
+      <span class="prog-badge">P${p.id}</span>
+      <div class="prog-title">
+        <h2>Plage ${p.id}</h2>
+        <span class="muted" data-r="summary"></span>
+      </div>
+      <button type="button" class="switch" role="switch" data-act="toggle" aria-label="Activer la plage ${p.id}"></button>
+    </div>
+    <div class="prog-body" data-r="body">
+      <div class="times">
+        <label><span>Allumage</span><select data-act="start" aria-label="Heure d'allumage, plage ${p.id}">${SLOT_OPTIONS}</select></label>
+        <svg class="arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-5-5 5 5-5 5"/></svg>
+        <label><span>Extinction</span><select data-act="stop" aria-label="Heure d'extinction, plage ${p.id}">${SLOT_OPTIONS}</select></label>
+      </div>
+      <div data-r="days-wrap">
+        <div class="days" role="group" aria-label="Jours de la plage ${p.id}">
+          ${DAYS.map((d, i) => `<button type="button" class="day" data-act="day" data-day="${i}" aria-label="${d.label}" title="${d.label}">${d.short}</button>`).join('')}
+        </div>
+        <div class="presets">
+          <button type="button" class="chip" data-act="preset" data-preset="week">Lun – ven</button>
+          <button type="button" class="chip" data-act="preset" data-preset="weekend">Week-end</button>
+          <button type="button" class="chip" data-act="preset" data-preset="all">Tous les jours</button>
+        </div>
+      </div>
+      <div class="prog-sets">${stepper('temp', 'Consigne')}${stepper('power', 'Puissance')}</div>
+      <p class="prog-error" data-r="error" role="alert"></p>
+    </div>`;
+  return el;
+}
+
+function renderWeek(v) {
+  const week = $('week');
+  if (week.childElementCount !== DAYS.length) {
+    week.innerHTML = DAYS.map((d) => `<div class="week-row"><span class="week-day">${d.label.slice(0, 3)}</span><div class="week-track"></div></div>`).join('');
+  }
+  const now = new Date();
+  const today = weekday(now);
+  const nowPct = ((now.getHours() * 60 + now.getMinutes()) / 1440) * 100;
+  [...week.children].forEach((row, i) => {
+    row.classList.toggle('today', i === today);
+    const segs = v.programs
+      .filter((p) => isUsed(p) && p.days[i])
+      .map((p) => `<span class="seg ${color(p.id)}" style="left:${(p.start / OFF) * 100}%;width:${((p.stop - p.start) / OFF) * 100}%"></span>`)
+      .join('');
+    row.querySelector('.week-track').innerHTML = segs + (i === today ? `<span class="now" style="left:${nowPct}%"></span>` : '');
+  });
+  week.classList.toggle('disabled', !v.enabled);
+}
+
+function renderPrograms(v) {
+  const box = $('programs');
+  const ids = v.programs.map((p) => p.id).join(',');
+  if (box.dataset.ids !== ids) {
+    box.replaceChildren(...v.programs.map(programCard));
+    box.dataset.ids = ids;
+  }
+  const changed = changedIds();
+  v.programs.forEach((p, i) => {
+    const el = box.children[i];
+    const r = (name) => el.querySelector(`[data-r="${name}"]`);
+    const on = isOn(p);
+    el.classList.toggle('off', !on);
+    el.classList.toggle('changed', changed.has(String(p.id)));
+    el.querySelector('[data-act="toggle"]').setAttribute('aria-checked', String(on));
+    r('summary').textContent = on
+      ? `${fmtSlot(p.start)} → ${fmtSlot(p.stop)}${p.hasDays ? ` · ${daysText(p.days)}` : ''}`
+      : 'Désactivée';
+    r('body').hidden = !on;
+    if (on) {
+      el.querySelector('[data-act="start"]').value = String(p.start);
+      el.querySelector('[data-act="stop"]').value = String(p.stop);
+    }
+    r('days-wrap').hidden = !p.hasDays;
+    el.querySelectorAll('.day').forEach((b, j) => b.setAttribute('aria-pressed', String(p.days[j])));
+    el.querySelectorAll('.chip').forEach((b) => {
+      b.setAttribute('aria-pressed', String(PRESETS[b.dataset.preset].join('') === p.days.map(Number).join('')));
+    });
+
+    for (const [k, lim, fmtV] of [
+      ['temp', v.tempLimits, (x) => (x > 40 ? 'Manuelle' : `${x} °C`)],
+      ['power', v.powerLimits, (x) => String(x)],
+    ]) {
+      const val = p[k];
+      r(`${k}-box`).hidden = val === null;
+      if (val === null) continue;
+      r(k).textContent = fmtV(val);
+      const [minus, plus] = r(`${k}-box`).querySelectorAll('button');
+      minus.disabled = val <= lim.min;
+      plus.disabled = val >= lim.max;
+    }
+    r('error').textContent = programError(p);
+  });
+}
+
+function fmtDrift(min) {
+  const a = Math.abs(min);
+  const txt = a >= 60 ? `${Math.floor(a / 60)} h ${String(a % 60).padStart(2, '0')}` : `${a} min`;
+  return `${txt} ${min < 0 ? 'de retard' : "d'avance"}`;
+}
+
+function renderClock() {
+  const c = sched?.clock;
+  $('clock-card').hidden = !c;
+  if (!c) return;
+  const drift = clockDrift(c);
+  const t = new Date(Date.now() + drift * 60e3);
+  const txt = t.toLocaleString('fr-FR', { weekday: 'long', hour: '2-digit', minute: '2-digit' });
+  const late = Math.abs(drift) >= 3;
+  $('clock-txt').textContent = late ? `${txt} · ${fmtDrift(drift)}` : `${txt} · à l'heure`;
+  $('clock-card').classList.toggle('warn', late);
+  $('clock-sync').disabled = busy > 0;
+}
+
+function renderSchedule() {
+  const v = view();
+  const changed = changedIds();
+  const dirty = Boolean(draft);
+
+  // Résumé sur l'onglet « Poêle »
+  $('prog-summary').hidden = !sched;
+  $('prog-summary').classList.toggle('off', !sched?.enabled);
+  $('prog-summary-txt').textContent = sched ? describeNext(sched) : '';
+  $('tab-dot').hidden = !dirty;
+
+  $('prog-none').hidden = Boolean(v);
+  $('prog-body').hidden = !v;
+  $('savebar').hidden = !dirty && !saving;
+  document.body.classList.toggle('has-savebar', dirty || saving);
+  if (!v) {
+    $('prog-none-txt').textContent = state
+      ? "Votre poêle ne donne pas accès à sa programmation horaire par le cloud Nobis."
+      : 'Lecture du poêle…';
+    return;
+  }
+
+  const sw = $('prog-enabled');
+  sw.hidden = !v.enabledKey;
+  sw.setAttribute('aria-checked', String(v.enabled));
+  sw.disabled = busy > 0;
+  $('prog-next').textContent = v.enabled
+    ? describeNext(v)
+    : 'Désactivée : le poêle ne suit pas les plages ci-dessous.';
+
+  renderWeek(v);
+  renderPrograms(v);
+  renderClock();
+
+  const invalid = v.programs.some((p) => programError(p));
+  $('save-ok').disabled = saving || busy > 0 || invalid;
+  $('save-ok').textContent = saving ? 'Envoi…' : 'Enregistrer';
+  $('save-cancel').disabled = saving;
+  $('save-msg').textContent = saving
+    ? 'Envoi au poêle…'
+    : invalid ? 'Corrigez la plage en rouge'
+      : changed.size > 1 ? `${changed.size} plages modifiées` : '1 plage modifiée';
 }
 
 // --- Notifications ------------------------------------------------------

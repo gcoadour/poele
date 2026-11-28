@@ -3,6 +3,7 @@ import { evaluate } from './formula.js';
 const TIMEOUT_MS = 10000;
 const JOB_POLL_MS = 1000;
 const JOB_MAX_TRIES = 15;
+const WRITE_BATCH = 8; // réglages par commande envoyée au poêle
 
 export const NOBIS = { apiUrl: 'https://nobis.agua-iot.com', customerCode: '700700', brandId: '1' };
 
@@ -229,30 +230,56 @@ export class AguaClient {
     return values;
   }
 
-  async _writeRaw(key, rawValue) {
-    const reg = this.registers[key];
+  /** Envoie des écritures brutes [{ offset, mask, value }] et attend la confirmation du poêle. */
+  async _writeItems(items) {
     const req = await this._call('POST', '/deviceRequestWriting', {
       id_device: this.device.id_device,
       id_product: this.device.id_product,
       Protocol: 'RWMSmaster',
-      BitData: [8],
-      Endianess: ['L'],
-      Items: [Number(reg.offset)],
-      Masks: [Number(reg.mask)],
-      Values: [rawValue],
+      BitData: items.map(() => 8),
+      Endianess: items.map(() => 'L'),
+      Items: items.map((i) => i.offset),
+      Masks: items.map((i) => i.mask),
+      Values: items.map((i) => i.value),
     });
     const ans = await this._waitJob(req.idRequest);
     if (!ans || !('Cmd' in ans)) throw new AguaError("Le poêle n'a pas confirmé la commande");
   }
 
-  async write(key, value) {
-    await this.init();
+  async _writeRaw(key, rawValue) {
     const reg = this.registers[key];
-    if (!reg) throw new AguaError('Ce réglage n’existe pas sur votre poêle');
-    const v = Math.round(Number(value));
-    if (!(v >= reg.set_min && v <= reg.set_max)) throw new AguaError(`Valeur hors limites (${reg.set_min}–${reg.set_max})`);
-    await this._writeRaw(key, evaluate(reg.formula_inverse, v));
+    await this._writeItems([{ offset: Number(reg.offset), mask: Number(reg.mask), value: rawValue }]);
   }
+
+  async write(key, value) {
+    await this.writeMany({ [key]: value });
+  }
+
+  /**
+   * Écrit plusieurs réglages { reg_key: valeur }. Les réglages qui partagent un registre
+   * (ex. les jours d'une plage, un bit chacun) sont fusionnés en une seule écriture masquée.
+   * `checkLimits: false` pour l'horloge, dont les limites portent sur la valeur brute.
+   */
+  async writeMany(values, { checkLimits = true } = {}) {
+    await this.init();
+    const byOffset = new Map();
+    for (const [key, value] of Object.entries(values)) {
+      const reg = this.registers[key];
+      if (!reg) throw new AguaError('Ce réglage n’existe pas sur votre poêle');
+      const v = Math.round(Number(value));
+      if (checkLimits && !(v >= reg.set_min && v <= reg.set_max)) throw new AguaError(`Valeur hors limites (${reg.set_min}–${reg.set_max})`);
+      const mask = Number(reg.mask);
+      const offset = Number(reg.offset);
+      const item = byOffset.get(offset) || { offset, mask: 0, value: 0 };
+      item.mask |= mask;
+      item.value |= evaluate(reg.formula_inverse, v) & mask;
+      byOffset.set(offset, item);
+    }
+    const items = [...byOffset.values()];
+    for (let i = 0; i < items.length; i += WRITE_BATCH) await this._writeItems(items.slice(i, i + WRITE_BATCH));
+  }
+
+  has(key) { return Boolean(this.registers?.[key]); }
 
   async setOn(on) {
     await this.init();
