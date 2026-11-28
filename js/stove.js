@@ -75,8 +75,10 @@ export function fans(values, backend) {
   const others = Object.keys(values).filter((k) => k.endsWith('_set') && !seen.has(k) && FAN_KEY.test(k) && !NOT_FAN.test(k)).sort();
   for (const key of others) {
     const lim = fanLimits(values, backend, key);
-    if (lim) add(key, others.length === 1 && !out.length ? 'Ventilation' : `Ventilateur ${out.length + 1}`, lim);
+    if (lim) add(key, `Ventilateur ${out.length + 1}`, lim);
   }
+  // Un seul ventilateur : simplement « Ventilation », comme dans l'app Nobis-fi.
+  if (out.length === 1) out[0].label = 'Ventilation';
   return out;
 }
 

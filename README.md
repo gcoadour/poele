@@ -4,7 +4,7 @@ Une interface web moderne pour piloter un poêle à granulés **Nobis** connect�
 
 - **100 % front-end** : pas de serveur. Votre navigateur parle directement au cloud Nobis.
 - Connexion avec **votre compte Nobis-fi** (le même e-mail et mot de passe que dans l'application).
-- Allumage et extinction, consigne de température (boutons ou molette), niveau de puissance, ventilation (ventilateurs avant/arrière ou autres, selon ce que le poêle expose), températures de la pièce et des fumées, alarmes en français.
+- Allumage et extinction, consigne de température (boutons ou molette), niveau de puissance, ventilation (un ou plusieurs ventilateurs, selon ce que le poêle expose), températures de la pièce et des fumées, alarmes en français.
 - **Onglet Programmation** : la programmation hebdomadaire intégrée au poêle (plages P1 à P4). Pour chaque plage, on règle l'heure d'allumage, l'heure d'extinction, les jours, la consigne et la puissance. Une vue de la semaine résume le tout. Un interrupteur active ou coupe la programmation, et un bouton met l'horloge du poêle à l'heure.
 - Thème clair et sombre automatique. **Responsive, pensé d'abord pour le téléphone** (dès 320 px de large) : sur tablette ou ordinateur, les onglets passent en haut et l'écran s'organise sur deux colonnes. **Installable comme une application** (« Ajouter à l'écran d'accueil »).
 - **Mode démo** avec un poêle simulé, pour essayer sans compte.

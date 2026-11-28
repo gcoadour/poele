@@ -23,5 +23,6 @@ test('ventilateurs : clés connues, alternatives et libellés', () => {
 test('ventilateurs : détection générique, registres sans valeur ignorés', () => {
   const b = backend({ fan_1_set: { min: 0, max: 4 }, fan_2_set: { min: 0, max: 4 } });
   assert.deepEqual(fans({ fan_1_set: 2 }, b).map((f) => [f.key, f.label]), [['fan_1_set', 'Ventilation']]);
+  assert.deepEqual(fans({ vent_rear_set: 1 }, backend({ vent_rear_set: { min: 0, max: 5 } })).map((f) => f.label), ['Ventilation'],);
   assert.deepEqual(fans({}, b), []);
 });

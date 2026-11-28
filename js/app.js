@@ -397,6 +397,10 @@ function render() {
     row.querySelector('.fan-head .muted').textContent = f.value === null ? '' : fanText(f, f.value);
     renderLevels(row.querySelector('.levels'), f, f.value, (v) => fanText(f, v), f.label);
   });
+  // Un seul ventilateur : pas de sous-titre, la valeur va dans l'en-tête de la carte.
+  const single = s.fans.length === 1;
+  for (const h of fansEl.querySelectorAll('.fan-head')) h.hidden = single;
+  $('fan-value').textContent = single && s.fans[0].value !== null ? fanText(s.fans[0], s.fans[0].value) : '';
   $('fans-card').hidden = !s.fans.length;
 
   $('real-power').textContent = s.realPower ? `Puissance réelle ${s.realPower}` : '';

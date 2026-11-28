@@ -5,7 +5,7 @@ export class DemoBackend {
   constructor({ latencyMs = 700 } = {}) {
     this.latencyMs = latencyMs;
     this.device = { name: 'Poêle du salon', name_product: 'Mode démo' };
-    this.s = { status: 4, room: 19.4, target: 21, power: 3, flue: 140, since: 0, front: 0, rear: 2 };
+    this.s = { status: 4, room: 19.4, target: 21, power: 3, flue: 140, since: 0, fan: 0 };
     this._last = Date.now();
     // Programmation de démonstration (heures par pas de 10 min).
     const week = [1, 1, 1, 1, 1, 0, 0];
@@ -46,7 +46,6 @@ export class DemoBackend {
       temp_air_set: { min: 7, max: 30 },
       power_set: { min: 1, max: 5 },
       vent_front_set: { min: 0, max: 5, labels: { 0: 'AUTO' } },
-      vent_rear_set: { min: 0, max: 5, labels: { 0: 'OFF' } },
     }[key] || null;
   }
 
@@ -76,8 +75,7 @@ export class DemoBackend {
       temp_gas_flue_get: Math.round(s.flue),
       power_set: s.power,
       real_power_get: s.status === 4 ? s.power : 0,
-      vent_front_set: s.front,
-      vent_rear_set: s.rear,
+      vent_front_set: s.fan,
       ...this.chrono,
       ...this._clock(),
     };
@@ -100,8 +98,7 @@ export class DemoBackend {
       const v = Math.round(Number(value));
       if (key === 'temp_air_set') this.s.target = v;
       else if (key === 'power_set') this.s.power = v;
-      else if (key === 'vent_front_set') this.s.front = v;
-      else if (key === 'vent_rear_set') this.s.rear = v;
+      else if (key === 'vent_front_set') this.s.fan = v;
       else if (key.startsWith('chrono_')) this.chrono[key] = v;
     }
   }
