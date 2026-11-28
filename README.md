@@ -37,6 +37,15 @@ La programmation est enregistrée **dans le poêle lui-même** (registres `chron
 
 Tout autre hébergeur de fichiers statiques convient aussi (Netlify, Cloudflare Pages, un NAS…). Il faut du **HTTPS** pour l'installation sur l'écran d'accueil.
 
+## Installer l'application (PWA)
+
+Une fois le site en ligne en HTTPS :
+
+- **Android (Chrome)** et **ordinateur (Chrome, Edge)** : bouton *Installer l'application* en bas de l'écran, ou menu du navigateur → *Installer*.
+- **iPhone / iPad (Safari)** : bouton *Partager* → *Sur l'écran d'accueil*.
+
+L'application s'ouvre alors en plein écran, avec sa propre icône. Un appui long sur l'icône (Android) donne un raccourci direct vers la *Programmation*. L'interface fonctionne aussi hors ligne ; seul le pilotage du poêle demande une connexion.
+
 ## Lancer en local
 
 ```bash
@@ -76,6 +85,6 @@ js/agua.js            client du cloud Agua IOT (connexion, lecture, écriture)
 js/formula.js         conversion des valeurs brutes des registres
 js/stove.js           traduction des registres en état lisible (statuts, alarmes)
 js/demo.js            poêle simulé
-sw.js, manifest.webmanifest, icons/   application installable
+sw.js, manifest.webmanifest, icons/, screenshots/   application installable (PWA)
 test/                 tests (node --test)
 ```
