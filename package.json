@@ -1,0 +1,10 @@
+{
+  "name": "poele",
+  "private": true,
+  "type": "module",
+  "description": "Interface web pour poêle à granulés Nobis (cloud Agua IOT), sans serveur",
+  "scripts": {
+    "start": "npx --yes http-server -p 8080 -c-1 .",
+    "test": "node --test test/*.test.js"
+  }
+}

@@ -1,1 +1,72 @@
-# poele
+# Mon poêle
+
+Une interface web moderne pour piloter un poêle à granulés **Nobis** connecté en Wi-Fi. Elle remplace l'application mobile Nobis-fi.
+
+- **100 % front-end** : pas de serveur. Votre navigateur parle directement au cloud Nobis.
+- Connexion avec **votre compte Nobis-fi** (le même e-mail et mot de passe que dans l'application).
+- Allumage et extinction, consigne de température (boutons ou molette), niveau de puissance, températures de la pièce et des fumées, alarmes en français.
+- Thème clair et sombre automatique, pensé pour le téléphone, **installable comme une application** (« Ajouter à l'écran d'accueil »).
+- **Mode démo** avec un poêle simulé, pour essayer sans compte.
+
+## Comment ça marche
+
+L'application Nobis-fi s'appuie sur le cloud Micronova « Agua IOT » (`https://nobis.agua-iot.com`, code client `700700`). Ce serveur accepte les requêtes venant de n'importe quel site web (CORS ouvert). Une simple page statique suffit donc.
+
+Le protocole vient de la bibliothèque open source [py-agua-iot](https://github.com/jipem01/py-agua-iot), utilisée par l'intégration Home Assistant [micronova_agua_iot](https://github.com/vincentwolsink/home_assistant_micronova_agua_iot).
+
+```
+Navigateur ──HTTPS──▶ nobis.agua-iot.com ──▶ module Wi-Fi du poêle
+```
+
+Chaque lecture ou commande passe par le cloud, puis par le poêle. Comptez **2 à 5 secondes** avant que le poêle réponde. L'état se met à jour toutes les 30 secondes quand la page est ouverte.
+
+## Mettre en ligne (GitHub Pages)
+
+1. Sur GitHub : **Settings → Pages**.
+2. Source : *Deploy from a branch*, branche `main`, dossier `/ (root)`.
+3. Le site sera disponible sur `https://<utilisateur>.github.io/poele/`.
+
+Tout autre hébergeur de fichiers statiques convient aussi (Netlify, Cloudflare Pages, un NAS…). Il faut du **HTTPS** pour l'installation sur l'écran d'accueil.
+
+## Lancer en local
+
+```bash
+npm start          # http://localhost:8080
+# ou : python3 -m http.server 8080
+```
+
+Les modules JavaScript ne se chargent pas en ouvrant `index.html` par double-clic. Il faut passer par un petit serveur local comme ci-dessus.
+
+## Tests
+
+```bash
+npm test
+```
+
+Les tests vérifient les formules de conversion. Ils simulent aussi un cloud Agua IOT pour tester la connexion, la lecture, l'écriture, les limites et la reprise de session.
+
+## Sécurité et vie privée
+
+- Le mot de passe n'est **jamais enregistré**. Il sert une seule fois, pour obtenir un jeton auprès du cloud Nobis.
+- Le jeton est conservé dans le navigateur : stockage local si « Rester connecté » est coché, sinon jusqu'à la fermeture de l'onglet. « Se déconnecter » l'efface.
+- Aucune donnée ne passe par un autre serveur que `nobis.agua-iot.com`.
+
+## Limites
+
+- API **non officielle**. Nobis ou Micronova peuvent la modifier à tout moment.
+- Seul le premier poêle du compte est géré.
+- Les fonctions avancées de l'application d'origine (programmation horaire / chronothermostat, ventilation canalisée, mode éco) ne sont pas encore reprises.
+
+## Structure
+
+```
+index.html            page unique
+style.css             styles (thèmes clair et sombre)
+js/app.js             interface : rendu, molette, commandes, rafraîchissement
+js/agua.js            client du cloud Agua IOT (connexion, lecture, écriture)
+js/formula.js         conversion des valeurs brutes des registres
+js/stove.js           traduction des registres en état lisible (statuts, alarmes)
+js/demo.js            poêle simulé
+sw.js, manifest.webmanifest, icons/   application installable
+test/                 tests (node --test)
+```
