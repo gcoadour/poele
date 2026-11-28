@@ -31,9 +31,10 @@ Data flows in layers. Each one only talks to the next:
     - Read: `value = evaluate(formula, raw[offset] & mask)`.
     - Write: `evaluate(formula_inverse, v)`.
     - Power on/off writes `value_on` / `value_off` of `status_managed_get`.
+    - All ENG `enc_val` descriptions are also kept as `labels` (value → text) and returned by `limits()`; the fan UI uses them (e.g. 0 = `AUTO`).
   - **Session object**: tokens, `appId`, the device and the register map live in one serializable `session` object. The client hands it back through the `onSession` callback. `app.js` saves it to `localStorage` or `sessionStorage`. **The password is never stored**, and a test asserts it.
 - **`js/formula.js`**: a safe arithmetic evaluator for the register formulas (`#` = raw value; the operators are `+ - * x /`, and the result is truncated to an integer). Never use `eval`.
-- **`js/stove.js` (`toState`)**: maps raw `reg_key` values to a UI state object. It also holds the French labels for status codes and alarms. Register keys differ between models, so it falls back across alternatives (e.g. `temp_air_get` → `temp_air2_get`, `temp_gas_flue_get` → `temp_probe_k_get`).
+- **`js/stove.js` (`toState`)**: maps raw `reg_key` values to a UI state object. It also holds the French labels for status codes and alarms. Register keys differ between models, so it falls back across alternatives (e.g. `temp_air_get` → `temp_air2_get`, `temp_gas_flue_get` → `temp_probe_k_get`). `fans()` lists adjustable fans: known keys (`vent_front_set`/`vent_front2_set`, `vent_rear_set`/`vent_rear2_set`) then any other `*_set` key matching fan/vent, excluding flue/exhaust fans. A fan is shown only if it was read and has sane limits.
 - **`js/demo.js` (`DemoBackend`)**: a simulated stove with the same duck-typed interface as `AguaClient` (`readAll`, `write`, `setOn`, `limits`, `device`). Any new backend capability must be added to both.
 - **`js/app.js`**: all DOM logic.
   - **Polling**: 30 s in real mode, 4 s in demo mode. It pauses when the tab is hidden.

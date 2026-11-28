@@ -192,6 +192,7 @@ export class AguaClient {
         if (v.lang !== 'ENG') continue;
         if (v.description === 'ON') reg.value_on = Number(v.value);
         if (v.description === 'OFF') reg.value_off = Number(v.value);
+        (reg.labels ||= {})[Number(v.value)] = String(v.description);
       }
       registers[r.reg_key] = reg;
     }
@@ -290,6 +291,7 @@ export class AguaClient {
 
   limits(key) {
     const reg = this.registers?.[key];
-    return reg ? { min: reg.set_min, max: reg.set_max } : null;
+    if (!reg) return null;
+    return reg.labels ? { min: reg.set_min, max: reg.set_max, labels: reg.labels } : { min: reg.set_min, max: reg.set_max };
   }
 }

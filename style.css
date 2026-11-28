@@ -192,6 +192,9 @@ body.has-savebar.on-prog .app { padding-bottom: calc(var(--tabbar-h) + 96px + en
 .level[aria-checked="true"] { border-color: var(--accent); color: var(--accent); }
 .level[aria-checked="true"]::before { opacity: 1; }
 .level.sending { animation: pulse 1s ease-in-out infinite; }
+.fans { display: grid; gap: 14px; }
+.fan-head { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 8px; font-size: .9rem; }
+.fan .level span { font-size: .85rem; }
 
 /* Tuiles */
 .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 10px; }
