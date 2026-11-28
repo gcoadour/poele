@@ -5,6 +5,7 @@ Une interface web moderne pour piloter un poêle à granulés **Nobis** connect�
 - **100 % front-end** : pas de serveur. Votre navigateur parle directement au cloud Nobis.
 - Connexion avec **votre compte Nobis-fi** (le même e-mail et mot de passe que dans l'application).
 - Allumage et extinction, consigne de température (boutons ou molette), niveau de puissance, températures de la pièce et des fumées, alarmes en français.
+- **Onglet Programmation** : la programmation hebdomadaire intégrée au poêle (plages P1 à P4). Pour chaque plage, on règle l'heure d'allumage, l'heure d'extinction, les jours, la consigne et la puissance. Une vue de la semaine résume le tout. Un interrupteur active ou coupe la programmation, et un bouton met l'horloge du poêle à l'heure.
 - Thème clair et sombre automatique, pensé pour le téléphone, **installable comme une application** (« Ajouter à l'écran d'accueil »).
 - **Mode démo** avec un poêle simulé, pour essayer sans compte.
 
@@ -19,6 +20,14 @@ Navigateur ──HTTPS──▶ nobis.agua-iot.com ──▶ module Wi-Fi du po�
 ```
 
 Chaque lecture ou commande passe par le cloud, puis par le poêle. Comptez **2 à 5 secondes** avant que le poêle réponde. L'état se met à jour toutes les 30 secondes quand la page est ouverte.
+
+## Programmation
+
+La programmation est enregistrée **dans le poêle lui-même** (registres `chrono_*` du cloud Agua IOT). Le poêle la suit donc même quand l'application est fermée. Comme dans l'application Nobis-fi :
+
+- les heures se règlent par pas de 10 minutes, et une plage ne peut pas passer minuit ;
+- les changements sont d'abord gardés en brouillon. Le bouton **Enregistrer** envoie seulement les valeurs modifiées, en une seule commande quand c'est possible. Ces réglages sont stockés dans la mémoire EEPROM du poêle, dont le nombre d'écritures est limité ;
+- le poêle suit **sa propre horloge**. Si elle dérive, l'application l'indique et propose de la remettre à l'heure du téléphone.
 
 ## Mettre en ligne (GitHub Pages)
 

@@ -1,6 +1,6 @@
 // Met en cache l'interface pour un démarrage instantané. Les appels au cloud Nobis ne sont jamais mis en cache.
-const CACHE = 'poele-v1';
-const SHELL = ['./', 'index.html', 'style.css', 'js/app.js', 'js/agua.js', 'js/formula.js', 'js/stove.js', 'js/demo.js', 'manifest.webmanifest', 'icons/icon.svg'];
+const CACHE = 'poele-v2';
+const SHELL = ['./', 'index.html', 'style.css', 'js/app.js', 'js/agua.js', 'js/formula.js', 'js/stove.js', 'js/demo.js', 'js/schedule.js', 'manifest.webmanifest', 'icons/icon.svg'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
