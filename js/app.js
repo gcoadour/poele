@@ -725,8 +725,38 @@ function toast(msg, error = false) {
 }
 
 // --- Application installable (hors ligne pour l'interface) --------------
-if ('serviceWorker' in navigator && location.protocol === 'https:') {
+// HTTPS ou localhost : le service worker n'est pas disponible ailleurs.
+if ('serviceWorker' in navigator && window.isSecureContext) {
   navigator.serviceWorker.register('sw.js').catch(() => {});
 }
+
+// Bouton « Installer » quand le navigateur le propose (Chrome, Edge, Android).
+// Sur iPhone : Partager puis « Sur l'écran d'accueil ».
+let installPrompt = null;
+window.addEventListener('beforeinstallprompt', (e) => {
+  e.preventDefault();
+  installPrompt = e;
+  $('install').hidden = false;
+});
+$('install').addEventListener('click', async () => {
+  if (!installPrompt) return;
+  const p = installPrompt;
+  installPrompt = null;
+  $('install').hidden = true;
+  p.prompt();
+  await p.userChoice.catch(() => {});
+});
+window.addEventListener('appinstalled', () => {
+  installPrompt = null;
+  $('install').hidden = true;
+  toast('Application installée');
+});
+
+// Hors ligne : l'interface reste disponible, mais le poêle est injoignable.
+window.addEventListener('offline', () => { if (mode !== 'demo') toast('Hors ligne : le poêle est injoignable', true); });
+window.addEventListener('online', () => {
+  toast('Connexion rétablie');
+  if (backend && !document.hidden) refresh();
+});
 
 boot();

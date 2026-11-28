@@ -41,7 +41,8 @@ Data flows in layers. Each one only talks to the next:
   - **Commands are serialized** through a promise queue, because the stove handles one write at a time. A refresh follows each command, and polling skips while a command is running.
   - **Updates are optimistic.**
   - **Setpoint debounce**: setpoint changes, from buttons or from dragging the SVG dial, are debounced by 1.2 s before being sent.
-- **`sw.js`**: network-first service worker for the app shell. It only handles same-origin GET requests and never caches cloud calls. When you add or rename a shell file, update `SHELL` there and bump `CACHE`.
+- **`sw.js`**: network-first service worker for the app shell, with a 3 s timeout before falling back to the cache; navigations always fall back to the cached `index.html`. It only handles same-origin GET requests and never caches cloud calls. When you add or rename a shell file, update `SHELL` there and bump `CACHE`.
+- **PWA**: `manifest.webmanifest` lists separate `any` and `maskable` icons (`icons/icon-maskable-*.png` is full-bleed with the flame inside the safe zone; source in `icons/icon-maskable.svg`), a `#programmation` shortcut and the install screenshots in `screenshots/`. `app.js` shows an install button on `beforeinstallprompt` and registers the service worker in any secure context (HTTPS or localhost).
 
 ## Tests
 
