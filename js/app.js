@@ -41,6 +41,27 @@ let queue = Promise.resolve();
 let sched = null; // programmation lue sur le poêle
 let draft = null; // programmation en cours de modification (non enregistrée)
 let saving = false;
+// Valeurs écrites que le poêle n'a pas encore reflétées : le cloud renvoie souvent
+// l'ancienne valeur juste après une écriture. On les garde affichées jusqu'à confirmation.
+const PENDING_MS = 120000;
+const written = new Map(); // reg_key -> { value, until }
+
+function applyWritten(values) {
+  const now = Date.now();
+  for (const [key, w] of written) {
+    if (values[key] === w.value || now > w.until || !(key in values)) written.delete(key);
+    else values[key] = w.value;
+  }
+  return values;
+}
+
+/** Écrit un réglage et le garde affiché jusqu'à ce que le poêle le confirme. */
+function writeSetting(key, value, label) {
+  return command(async (b) => {
+    await b.write(key, value);
+    written.set(key, { value, until: Date.now() + PENDING_MS });
+  }, label);
+}
 
 function makeClient(session, persist) {
   return new AguaClient({
@@ -74,6 +95,7 @@ function start(b, m) {
   backend = b;
   mode = m;
   state = null;
+  written.clear();
   sched = draft = null;
   $('login').hidden = true;
   $('app').hidden = false;
@@ -140,7 +162,7 @@ async function refresh({ manual = false } = {}) {
   try {
     const values = await b.readAll();
     if (b !== backend) return;
-    state = toState(values, b);
+    state = toState(applyWritten(values), b);
     sched = readSchedule(values, b);
     if (draft && !sched) draft = null;
     if (draft) draft.enabled = sched.enabled; // l'interrupteur s'applique tout de suite, hors brouillon
@@ -215,7 +237,7 @@ function setPendingTarget(v) {
   clearTimeout(targetTimer);
   targetTimer = setTimeout(() => {
     const value = pendingTarget;
-    command((b) => b.write('temp_air_set', value), `Consigne réglée à ${value} °C`).finally(() => {
+    writeSetting('temp_air_set', value, `Consigne réglée à ${value} °C`).finally(() => {
       if (pendingTarget === value) pendingTarget = null;
       render();
     });
@@ -233,7 +255,7 @@ $('levels').addEventListener('click', (e) => {
   if (value === state.level) return;
   state.level = value;
   btn.classList.add('sending');
-  command((b) => b.write('power_set', value), `Puissance ${value}`);
+  writeSetting('power_set', value, `Puissance ${value}`);
 });
 
 $('fans').addEventListener('click', (e) => {
@@ -245,7 +267,7 @@ $('fans').addEventListener('click', (e) => {
   if (!fan || value === fan.value) return;
   fan.value = value;
   btn.classList.add('sending');
-  command((b) => b.write(key, value), `${fan.label} : ${fanText(fan, value)}`);
+  writeSetting(key, value, `${fan.label} : ${fanText(fan, value)}`);
 });
 
 const fanText = (fan, v) => fan.labels[v] || String(v);
