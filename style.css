@@ -42,6 +42,8 @@
 
 * { box-sizing: border-box; }
 html, body { margin: 0; }
+/* Pas de zoom au double tap (iOS ignore user-scalable=no). */
+html { touch-action: manipulation; }
 body {
   background: radial-gradient(120% 60% at 50% -10%, var(--bg-2), var(--bg) 70%) fixed, var(--bg);
   color: var(--ink);
