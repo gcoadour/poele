@@ -197,6 +197,10 @@ body.has-savebar.on-prog .app { padding-bottom: calc(var(--tabbar-h) + 96px + en
 .fans { display: grid; gap: 14px; }
 .fan-head { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 8px; font-size: .9rem; }
 .fan .level span { font-size: .85rem; }
+.fan-side { display: flex; align-items: baseline; gap: 4px; }
+.fan-hide { padding: 0 0 0 8px; font-size: 13px; }
+.fans.single .fan-head { justify-content: flex-end; margin-bottom: 4px; }
+.fans.single .fan-name, .fans.single .fan-side .muted { display: none; }
 
 /* Tuiles */
 .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 10px; }

@@ -58,8 +58,11 @@ const fanLimits = (values, backend, key) => {
   return lim && Number.isFinite(lim.min) && Number.isFinite(lim.max) && lim.max > lim.min && lim.max - lim.min <= 10 ? lim : null;
 };
 
-/** Liste les ventilateurs réglables : [{ key, label, value, min, max, labels }]. */
-export function fans(values, backend) {
+/**
+ * Liste les ventilateurs réglables : [{ key, label, value, min, max, labels }].
+ * `hidden` : clés masquées par l'utilisateur (ventilateur absent sur son modèle).
+ */
+export function fans(values, backend, hidden = []) {
   const out = [];
   const seen = new Set();
   const add = (key, label, lim) => {
@@ -77,13 +80,14 @@ export function fans(values, backend) {
     const lim = fanLimits(values, backend, key);
     if (lim) add(key, `Ventilateur ${out.length + 1}`, lim);
   }
+  const shown = out.filter((f) => !hidden.includes(f.key));
   // Un seul ventilateur : simplement « Ventilation », comme dans l'app Nobis-fi.
-  if (out.length === 1) out[0].label = 'Ventilation';
-  return out;
+  if (shown.length === 1) shown[0].label = 'Ventilation';
+  return shown;
 }
 
 /** Transforme les registres bruts en un état simple pour l'interface. */
-export function toState(values, backend) {
+export function toState(values, backend, { hiddenFans = [] } = {}) {
   const code = pick(values, 'status_get');
   const status = STATUS[code] || { label: code === null ? 'Inconnu' : `État ${code}`, phase: 'unknown' };
   const alarmCode = pick(values, 'alarms_get');
@@ -101,7 +105,7 @@ export function toState(values, backend) {
     level: pick(values, 'power_set'),
     realPower: pick(values, 'real_power_get'),
     levelLimits: backend.limits('power_set'),
-    fans: fans(values, backend),
+    fans: fans(values, backend, hiddenFans),
     updatedAt: Date.now(),
   };
 }

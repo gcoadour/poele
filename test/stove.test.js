@@ -26,3 +26,10 @@ test('ventilateurs : détection générique, registres sans valeur ignorés', ()
   assert.deepEqual(fans({ vent_rear_set: 1 }, backend({ vent_rear_set: { min: 0, max: 5 } })).map((f) => f.label), ['Ventilation'],);
   assert.deepEqual(fans({}, b), []);
 });
+
+test('ventilateurs : masqués par l\'utilisateur', () => {
+  const values = { vent_front_set: 2, vent_rear_set: 3 };
+  const b = backend({ vent_front_set: { min: 0, max: 5 }, vent_rear_set: { min: 0, max: 5 } });
+  assert.deepEqual(fans(values, b, ['vent_rear_set']).map((f) => [f.key, f.label]), [['vent_front_set', 'Ventilation']]);
+  assert.deepEqual(fans(values, b, ['vent_front_set', 'vent_rear_set']), []);
+});
