@@ -9,6 +9,7 @@ import {
 const $ = (id) => document.getElementById(id);
 const KEY = 'poele.session';
 const EMAIL_KEY = 'poele.email';
+const HIDDEN_FANS_KEY = 'poele.hiddenFans';
 const POLL_MS = { real: 30000, demo: 4000 };
 const SEND_DELAY_MS = 1200;
 
@@ -41,6 +42,9 @@ let queue = Promise.resolve();
 let sched = null; // programmation lue sur le poêle
 let draft = null; // programmation en cours de modification (non enregistrée)
 let saving = false;
+let lastValues = null; // derniers registres lus, pour recalculer l'état sans relire le poêle
+// Ventilateurs masqués par l'utilisateur : le cloud en déclare parfois que le poêle n'a pas.
+let hiddenFans = (() => { const h = store.get(HIDDEN_FANS_KEY); return Array.isArray(h) ? h : []; })();
 // Valeurs écrites que le poêle n'a pas encore reflétées : le cloud renvoie souvent
 // l'ancienne valeur juste après une écriture. On les garde affichées jusqu'à confirmation.
 const PENDING_MS = 120000;
@@ -162,7 +166,8 @@ async function refresh({ manual = false } = {}) {
   try {
     const values = await b.readAll();
     if (b !== backend) return;
-    state = toState(applyWritten(values), b);
+    lastValues = applyWritten(values);
+    state = toState(lastValues, b, { hiddenFans });
     sched = readSchedule(values, b);
     if (draft && !sched) draft = null;
     if (draft) draft.enabled = sched.enabled; // l'interrupteur s'applique tout de suite, hors brouillon
@@ -259,6 +264,14 @@ $('levels').addEventListener('click', (e) => {
 });
 
 $('fans').addEventListener('click', (e) => {
+  const hide = e.target.closest('.fan-hide');
+  if (hide && state) {
+    const fan = state.fans.find((f) => f.key === hide.closest('[data-key]').dataset.key);
+    if (fan && confirm(`Masquer « ${fan.label} » ?\n\nÀ faire si votre poêle n'a pas ce ventilateur. Vous pourrez le réafficher en bas de la page.`)) {
+      setHiddenFans([...hiddenFans, fan.key]);
+    }
+    return;
+  }
   const btn = e.target.closest('.level');
   if (!btn || !state) return;
   const key = btn.closest('[data-key]').dataset.key;
@@ -271,6 +284,16 @@ $('fans').addEventListener('click', (e) => {
 });
 
 const fanText = (fan, v) => fan.labels[v] || String(v);
+
+function setHiddenFans(keys) {
+  hiddenFans = keys;
+  if (keys.length) store.set(HIDDEN_FANS_KEY, keys);
+  else store.del(HIDDEN_FANS_KEY);
+  if (state && lastValues) state.fans = toState(lastValues, backend, { hiddenFans }).fans;
+  render();
+}
+
+$('show-fans').addEventListener('click', () => setHiddenFans([]));
 
 // --- Molette tactile ----------------------------------------------------
 const SWEEP = 270;
@@ -408,8 +431,9 @@ function render() {
       const row = document.createElement('div');
       row.className = 'fan';
       row.dataset.key = f.key;
-      row.innerHTML = `<div class="fan-head"><span></span><span class="muted"></span></div><div class="levels" role="radiogroup"></div>`;
-      row.querySelector('.fan-head span').textContent = f.label;
+      row.innerHTML = `<div class="fan-head"><span class="fan-name"></span><span class="fan-side"><span class="muted"></span><button type="button" class="link fan-hide">Masquer</button></span></div><div class="levels" role="radiogroup"></div>`;
+      row.querySelector('.fan-name').textContent = f.label;
+      row.querySelector('.fan-hide').setAttribute('aria-label', `Masquer ${f.label}`);
       row.querySelector('.levels').setAttribute('aria-label', f.label);
       fansEl.append(row);
     }
@@ -419,11 +443,13 @@ function render() {
     row.querySelector('.fan-head .muted').textContent = f.value === null ? '' : fanText(f, f.value);
     renderLevels(row.querySelector('.levels'), f, f.value, (v) => fanText(f, v), f.label);
   });
-  // Un seul ventilateur : pas de sous-titre, la valeur va dans l'en-tête de la carte.
+  // Un seul ventilateur : pas de sous-titre, la valeur va dans l'en-tête de la carte
+  // (seul le bouton « Masquer » reste sous l'en-tête).
   const single = s.fans.length === 1;
-  for (const h of fansEl.querySelectorAll('.fan-head')) h.hidden = single;
+  fansEl.classList.toggle('single', single);
   $('fan-value').textContent = single && s.fans[0].value !== null ? fanText(s.fans[0], s.fans[0].value) : '';
   $('fans-card').hidden = !s.fans.length;
+  $('show-fans').hidden = !hiddenFans.length;
 
   $('real-power').textContent = s.realPower ? `Puissance réelle ${s.realPower}` : '';
 
