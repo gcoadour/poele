@@ -1,6 +1,6 @@
 // Met en cache l'interface pour un démarrage instantané et le fonctionnement hors ligne.
 // Les appels au cloud Nobis (autre origine) ne sont jamais interceptés ni mis en cache.
-const CACHE = 'poele-v5';
+const CACHE = 'poele-v6';
 const SHELL = [
   './', 'index.html', 'style.css', 'manifest.webmanifest',
   'js/app.js', 'js/agua.js', 'js/formula.js', 'js/stove.js', 'js/demo.js', 'js/schedule.js',

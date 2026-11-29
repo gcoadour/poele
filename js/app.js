@@ -746,6 +746,16 @@ function toast(msg, error = false) {
   toastTimer = setTimeout(() => t.classList.remove('show'), error ? 5000 : 2500);
 }
 
+// --- Zoom désactivé ------------------------------------------------------
+// iOS Safari ignore user-scalable=no : on bloque le pincement et le double tap.
+for (const ev of ['gesturestart', 'gesturechange', 'gestureend']) {
+  document.addEventListener(ev, (e) => e.preventDefault(), { passive: false });
+}
+document.addEventListener('touchmove', (e) => {
+  if (e.touches.length > 1) e.preventDefault();
+}, { passive: false });
+document.addEventListener('dblclick', (e) => e.preventDefault(), { passive: false });
+
 // --- Application installable (hors ligne pour l'interface) --------------
 // HTTPS ou localhost : le service worker n'est pas disponible ailleurs.
 if ('serviceWorker' in navigator && window.isSecureContext) {
